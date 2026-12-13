@@ -24,6 +24,7 @@ from django.core.management.base import (
     BaseCommand,
     CommandError,
 )
+from django.db.models import QuerySet
 from django.utils import timezone
 
 # Third Party
@@ -80,81 +81,93 @@ class Command(BaseCommand):
         if not username and not recalculate_all:
             raise CommandError('Please specify --user or --all. See help for details.')
 
-        # Case 1: Recalculate for a specific user
         if username:
-            try:
-                user = User.objects.get(username=username)
-            except User.DoesNotExist:
-                raise CommandError(f'User "{username}" does not exist')
+            self._recalculate_user(username, verbosity)
+        else:
+            self._recalculate_all(active_only, verbosity)
 
-            if verbosity >= 1:
-                self.stdout.write(f'Recalculating statistics for user: {username}')
+    def _recalculate_user(self, username: str, verbosity: int) -> None:
+        """
+        Recalculate the statistics of one user
+        """
+        try:
+            user = User.objects.get(username=username)
+        except User.DoesNotExist:
+            raise CommandError(f'User "{username}" does not exist')
 
-            stats = UserStatisticsService.update_statistics(user)
+        if verbosity >= 1:
+            self.stdout.write(f'Recalculating statistics for user: {username}')
 
-            if verbosity >= 2:
-                self.stdout.write(
-                    self.style.SUCCESS(
-                        f'\n✓ Statistics updated:\n'
-                        f'  Total workouts: {stats.total_workouts}\n'
-                        f'  Total weight lifted: {stats.total_weight_lifted} kg\n'
-                        f'  Current streak: {stats.current_streak} days\n'
-                        f'  Longest streak: {stats.longest_streak} days\n'
-                        f'  Weekend streak: {stats.weekend_workout_streak} weekends'
-                    )
+        stats = UserStatisticsService.update_statistics(user)
+
+        if verbosity >= 2:
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f'\n✓ Statistics updated:\n'
+                    f'  Total workouts: {stats.total_workouts}\n'
+                    f'  Total weight lifted: {stats.total_weight_lifted} kg\n'
+                    f'  Current streak: {stats.current_streak} days\n'
+                    f'  Longest streak: {stats.longest_streak} days\n'
+                    f'  Weekend streak: {stats.weekend_workout_streak} weekends'
                 )
+            )
 
-            if verbosity >= 1:
-                self.stdout.write(self.style.SUCCESS(f'\nRecalculation complete for {username}'))
+        if verbosity >= 1:
+            self.stdout.write(self.style.SUCCESS(f'\nRecalculation complete for {username}'))
 
-        # Case 2: Recalculate for all users
-        elif recalculate_all:
-            # Get users to process
-            users = User.objects.all()
+    def _select_users(self, active_only: bool) -> tuple[QuerySet[User], str]:
+        """
+        All users, or only those who logged in recently with active_only
 
-            if active_only:
-                # Only process users who logged in recently
-                inactive_days = settings.WGER_SETTINGS.get('TROPHIES_INACTIVE_USER_DAYS', 30)
-                inactive_threshold = timezone.now() - timedelta(days=inactive_days)
-                users = users.filter(last_login__gte=inactive_threshold)
+        Returns the users and the header line describing the selection.
+        """
+        users = User.objects.all()
+        if not active_only:
+            return users, 'Recalculating statistics for all users'
 
-                if verbosity >= 1:
-                    self.stdout.write(
-                        f'Recalculating statistics for active users '
-                        f'(logged in within {inactive_days} days)'
-                    )
-            else:
-                if verbosity >= 1:
-                    self.stdout.write('Recalculating statistics for all users')
+        inactive_days = settings.WGER_SETTINGS.get('TROPHIES_INACTIVE_USER_DAYS', 30)
+        inactive_threshold = timezone.now() - timedelta(days=inactive_days)
+        header = (
+            f'Recalculating statistics for active users (logged in within {inactive_days} days)'
+        )
+        return users.filter(last_login__gte=inactive_threshold), header
 
-            total_users = users.count()
-            processed = 0
-            errors = 0
+    def _recalculate_all(self, active_only: bool, verbosity: int) -> None:
+        """
+        Recalculate the statistics of all (or all active) users and print a summary
+        """
+        users, header = self._select_users(active_only)
+        if verbosity >= 1:
+            self.stdout.write(header)
 
-            with tqdm(total=total_users, unit='B', unit_scale=True) as pbar:
-                for user in users:
-                    try:
-                        UserStatisticsService.update_statistics(user)
-                        processed += 1
+        total_users = users.count()
+        processed = 0
+        errors = 0
 
-                        if verbosity >= 2:
-                            self.stdout.write(self.style.SUCCESS(f'✓ Processed: {user.username}'))
-                        elif verbosity >= 1:
-                            pbar.update(1)
+        with tqdm(total=total_users, unit='B', unit_scale=True) as pbar:
+            for user in users:
+                try:
+                    UserStatisticsService.update_statistics(user)
+                    processed += 1
 
-                    except Exception as e:
-                        errors += 1
-                        if verbosity >= 1:
-                            self.stdout.write(
-                                self.style.ERROR(f'✗ Error processing {user.username}: {str(e)}')
-                            )
+                    if verbosity >= 2:
+                        self.stdout.write(self.style.SUCCESS(f'✓ Processed: {user.username}'))
+                    elif verbosity >= 1:
+                        pbar.update(1)
 
-            if verbosity >= 1:
-                self.stdout.write(
-                    self.style.SUCCESS(
-                        f'\nRecalculation complete:\n'
-                        f'  Total users: {total_users}\n'
-                        f'  Processed: {processed}\n'
-                        f'  Errors: {errors}'
-                    )
+                except Exception as e:
+                    errors += 1
+                    if verbosity >= 1:
+                        self.stdout.write(
+                            self.style.ERROR(f'✗ Error processing {user.username}: {str(e)}')
+                        )
+
+        if verbosity >= 1:
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f'\nRecalculation complete:\n'
+                    f'  Total users: {total_users}\n'
+                    f'  Processed: {processed}\n'
+                    f'  Errors: {errors}'
                 )
+            )
