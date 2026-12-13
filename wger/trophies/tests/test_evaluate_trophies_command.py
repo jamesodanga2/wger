@@ -117,3 +117,20 @@ class EvaluateTrophiesCommandTestCase(WgerTestCase):
         with patch(REEVALUATE, return_value=results), patch(EVALUATE_USER, return_value=[]):
             self.assertEqual(self.run_command('--all', verbosity=0)[0], '')
             self.assertEqual(self.run_command('--user', 'admin', verbosity=0)[0], '')
+
+    def test_force_reevaluate_prints_a_deprecation_warning(self):
+        results = {'users_checked': 3, 'trophies_awarded': 0}
+        with patch(REEVALUATE, return_value=results):
+            _, err = self.run_command('--all', '--force-reevaluate')
+            _, err_without = self.run_command('--all')
+
+        self.assertIn('--force-reevaluate is deprecated and has no effect', err)
+        self.assertEqual(err_without, '')
+
+    def test_user_and_trophy_cannot_be_combined(self):
+        with patch(REEVALUATE) as reevaluate, patch(EVALUATE_USER) as evaluate:
+            with self.assertRaisesMessage(CommandError, '--user and --trophy cannot be combined'):
+                self.run_command('--user', 'admin', '--trophy', str(self.trophy.pk))
+
+        reevaluate.assert_not_called()
+        evaluate.assert_not_called()
