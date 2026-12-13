@@ -261,6 +261,23 @@ class IncrementWorkoutStreakTestCase(WgerTestCase):
         self.assertEqual(stats.current_streak, 2)
         self.assertEqual(stats.last_workout_date, datetime.date(2024, 3, 10))
 
+    def test_finished_sessions_widen_the_workout_time_range(self):
+        profile = self.user.userprofile
+        profile.time_zone = 'UTC'
+        profile.save()
+
+        for hour in (12, 6, 21, 9):
+            start = datetime.datetime(2024, 3, 1, hour, 0, tzinfo=datetime.UTC)
+            session = WorkoutSession(
+                user=self.user,
+                datetime_start=start,
+                datetime_end=start + datetime.timedelta(hours=1),
+            )
+            stats = UserStatisticsService.increment_workout(self.user, session=session)
+
+        self.assertEqual(stats.earliest_workout_time, datetime.time(6, 0))
+        self.assertEqual(stats.latest_workout_time, datetime.time(21, 0))
+
     def test_jan_first_workout_is_flagged(self):
         stats = self.increment(datetime.date(2024, 1, 1))
         self.assertTrue(stats.worked_out_jan_1)
