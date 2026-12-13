@@ -552,6 +552,64 @@ class EditUserPermissionTargetRoleTestCase(WgerTestCase):
         self.assertFalse(User.objects.get(pk=4).groups.filter(name='gym_trainer').exists())
 
 
+class GymRoleGroupsTestCase(WgerTestCase):
+    """
+    Gym roles chosen in the forms map to the gym permission groups
+    """
+
+    GYM_GROUPS = {'gym_member', 'gym_trainer', 'gym_manager', 'general_gym_manager'}
+
+    def gym_groups_of(self, user_pk: int) -> set[str]:
+        names = set(User.objects.get(pk=user_pk).groups.values_list('name', flat=True))
+        return names & self.GYM_GROUPS
+
+    def test_edit_form_shows_current_roles(self):
+        member = User.objects.get(pk=14)
+        member.groups.add(
+            Group.objects.get(name='gym_member'), Group.objects.get(name='gym_trainer')
+        )
+        self.user_login('general_manager1')
+
+        response = self.client.get(reverse('gym:gym:edit-user-permission', kwargs={'user_pk': 14}))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.context['form'].initial['role']), {'user', 'trainer'})
+
+    def test_edit_replaces_gym_groups_and_keeps_other_groups(self):
+        member = User.objects.get(pk=4)
+        other_group = Group.objects.create(name='not_a_gym_group')
+        member.groups.add(other_group)
+        self.user_login('general_manager1')
+
+        response = self.client.post(
+            reverse('gym:gym:edit-user-permission', kwargs={'user_pk': 4}),
+            {'role': ['user', 'admin', 'manager']},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            self.gym_groups_of(4), {'gym_member', 'gym_manager', 'general_gym_manager'}
+        )
+        self.assertTrue(member.groups.filter(pk=other_group.pk).exists())
+
+    def test_add_user_puts_new_member_in_group_of_each_role(self):
+        self.user_login('general_manager1')
+
+        self.client.post(
+            reverse('gym:gym:add-user', kwargs={'gym_pk': 1}),
+            {
+                'first_name': 'Cletus',
+                'last_name': 'Spuckle',
+                'username': 'cletus',
+                'email': 'cletus@spuckle-megacorp.com',
+                'role': ['trainer', 'admin'],
+            },
+        )
+
+        new_user_pk = User.objects.get(username='cletus').pk
+        self.assertEqual(self.gym_groups_of(new_user_pk), {'gym_trainer', 'gym_manager'})
+
+
 class GymScopeGuardsTestCase(WgerTestCase):
     """
     Test the gym-scope guards

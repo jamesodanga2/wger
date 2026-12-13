@@ -15,7 +15,11 @@
 # You should have received a copy of the GNU Affero General Public License
 
 # Django
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import (
+    Group,
+    Permission,
+    User,
+)
 from django.db.models import Q
 from django.utils import timezone
 
@@ -190,3 +194,36 @@ def get_permission_list(user):
         form_group_permission.append('manager')
 
     return form_group_permission
+
+
+# Roles offered in the gym member forms and the permission group each one grants
+GYM_ROLE_GROUPS = {
+    'user': 'gym_member',
+    'trainer': 'gym_trainer',
+    'admin': 'gym_manager',
+    'manager': 'general_gym_manager',
+}
+
+
+def get_gym_roles(member: User) -> list[str]:
+    """
+    Return the gym roles of a member, based on the gym permission groups they are in
+    """
+    group_names = set(member.groups.values_list('name', flat=True))
+    return [role for role, group in GYM_ROLE_GROUPS.items() if group in group_names]
+
+
+def clear_gym_roles(member: User) -> None:
+    """
+    Take the member out of every gym permission group, leaving other groups alone
+    """
+    member.groups.remove(*(Group.objects.get(name=name) for name in GYM_ROLE_GROUPS.values()))
+
+
+def add_gym_roles(member: User, roles: list[str]) -> None:
+    """
+    Put the member into the permission group of every given gym role
+    """
+    for role, group_name in GYM_ROLE_GROUPS.items():
+        if role in roles:
+            member.groups.add(Group.objects.get(name=group_name))
