@@ -19,6 +19,10 @@ Progression requirements can now reference the top of the prescribed range via t
 * The routine date sequences (`date-sequence-gym`, `date-sequence-display`) have
   a new `text_repr_short` per set: repetitions and weight only, without sets,
   RiR and rest, e.g. for notifications.
+* `evaluate_trophies`: `--force-reevaluate` is deprecated. It never had an
+  effect (`--all` and `--trophy` always re-evaluate) and now prints a warning.
+  Combining `--user` with `--trophy` is rejected instead of silently ignoring
+  the trophy.
 
 ### Bug fixes
 
