@@ -97,6 +97,14 @@ from wger.gym.models import (
     AdminUserNote,
     Contract,
 )
+from wger.gym.permissions import (
+    GYM_TRAINER,
+    GYM_TRAINER_CODENAME,
+    MANAGE_ALL_GYMS,
+    MANAGE_ALL_GYMS_CODENAME,
+    MANAGE_GYM,
+    MANAGE_GYM_CODENAME,
+)
 from wger.manager.models import (
     Routine,
     WorkoutLog,
@@ -156,10 +164,12 @@ def delete(request, user_pk=None):
 
         # Forbidden if the user has not enough rights, doesn't belong to the
         # gym or is an admin as well. General admins can delete all users.
-        if not request.user.has_perm('gym.manage_gyms') and (
-            not request.user.has_perm('gym.manage_gym')
+        if not request.user.has_perm(MANAGE_ALL_GYMS) and (
+            not request.user.has_perm(MANAGE_GYM)
             or not is_same_gym(request.user, user)
-            or holds_gym_permission(user, 'manage_gym', 'gym_trainer', 'manage_gyms')
+            or holds_gym_permission(
+                user, MANAGE_GYM_CODENAME, GYM_TRAINER_CODENAME, MANAGE_ALL_GYMS_CODENAME
+            )
         ):
             return HttpResponseForbidden()
     else:
@@ -209,21 +219,21 @@ def trainer_login(request, user_pk):
     # If the request user is not a trainer themselves they may only act within
     # an established trainer session and only ever to switch back to that
     # original trainer.
-    if not request.user.has_perm('gym.gym_trainer'):
+    if not request.user.has_perm(GYM_TRAINER):
         if not trainer_identity_pk:
             return HttpResponseForbidden()
         original_trainer = get_object_or_404(User, pk=trainer_identity_pk)
-        if not original_trainer.has_perm('gym.gym_trainer'):
+        if not original_trainer.has_perm(GYM_TRAINER):
             return HttpResponseForbidden()
         if user.pk != trainer_identity_pk:
             return HttpResponseForbidden()
 
     # Direct trainer-login: target must not itself be a privileged account,
     # nor hold permissions the trainer lacks (e.g. exercise editors)
-    if request.user.has_perm('gym.gym_trainer') and (
-        user.has_perm('gym.gym_trainer')
-        or user.has_perm('gym.manage_gym')
-        or user.has_perm('gym.manage_gyms')
+    if request.user.has_perm(GYM_TRAINER) and (
+        user.has_perm(GYM_TRAINER)
+        or user.has_perm(MANAGE_GYM)
+        or user.has_perm(MANAGE_ALL_GYMS)
         or holds_permissions_beyond(user, request.user)
     ):
         return HttpResponseForbidden()
@@ -236,11 +246,7 @@ def trainer_login(request, user_pk):
 
     # Check if we're switching back to our original account
     own = False
-    if (
-        user.has_perm('gym.gym_trainer')
-        or user.has_perm('gym.manage_gym')
-        or user.has_perm('gym.manage_gyms')
-    ):
+    if user.has_perm(GYM_TRAINER) or user.has_perm(MANAGE_GYM) or user.has_perm(MANAGE_ALL_GYMS):
         own = True
 
     # Note: when logging without authenticating, it is necessary to set the
@@ -380,7 +386,7 @@ class UserDeactivateView(
     """
 
     model = User
-    permission_required = ('gym.manage_gym', 'gym.manage_gyms', 'gym.gym_trainer')
+    permission_required = (MANAGE_GYM, MANAGE_ALL_GYMS, GYM_TRAINER)
     confirm_title = gettext_lazy('Deactivate this user?')
     success_message = gettext_lazy('The user was successfully deactivated')
     new_is_active = False
@@ -395,7 +401,7 @@ class UserDeactivateView(
             return HttpResponseForbidden()
 
         if (
-            request.user.has_perm('gym.manage_gym') or request.user.has_perm('gym.gym_trainer')
+            request.user.has_perm(MANAGE_GYM) or request.user.has_perm(GYM_TRAINER)
         ) and not is_same_gym(request.user, edit_user):
             return HttpResponseForbidden()
 
@@ -417,7 +423,7 @@ class UserActivateView(
     """
 
     model = User
-    permission_required = ('gym.manage_gym', 'gym.manage_gyms', 'gym.gym_trainer')
+    permission_required = (MANAGE_GYM, MANAGE_ALL_GYMS, GYM_TRAINER)
     confirm_title = gettext_lazy('Activate this user?')
     success_message = gettext_lazy('The user was successfully activated')
     new_is_active = True
@@ -432,7 +438,7 @@ class UserActivateView(
             return HttpResponseForbidden()
 
         if (
-            request.user.has_perm('gym.manage_gym') or request.user.has_perm('gym.gym_trainer')
+            request.user.has_perm(MANAGE_GYM) or request.user.has_perm(GYM_TRAINER)
         ) and not is_same_gym(request.user, edit_user):
             return HttpResponseForbidden()
 
@@ -455,7 +461,7 @@ class UserEditView(
 
     model = User
     title = gettext_lazy('Edit user')
-    permission_required = ('gym.manage_gym', 'gym.manage_gyms')
+    permission_required = (MANAGE_GYM, MANAGE_ALL_GYMS)
     form_class = UserPersonalInformationForm
 
     def dispatch(self, request, *args, **kwargs):
@@ -470,8 +476,8 @@ class UserEditView(
             return HttpResponseForbidden()
 
         if (
-            user.has_perm('gym.manage_gym')
-            and not user.has_perm('gym.manage_gyms')
+            user.has_perm(MANAGE_GYM)
+            and not user.has_perm(MANAGE_ALL_GYMS)
             and not is_same_gym(user, self.get_object())
         ):
             return HttpResponseForbidden()
@@ -611,7 +617,7 @@ class UserDetailView(LoginRequiredMixin, WgerMultiplePermissionRequiredMixin, De
     """
 
     model = User
-    permission_required = ('gym.manage_gym', 'gym.manage_gyms', 'gym.gym_trainer')
+    permission_required = (MANAGE_GYM, MANAGE_ALL_GYMS, GYM_TRAINER)
     template_name = 'user/overview.html'
     context_object_name = 'current_user'
 
@@ -628,8 +634,8 @@ class UserDetailView(LoginRequiredMixin, WgerMultiplePermissionRequiredMixin, De
             return HttpResponseForbidden()
 
         if (
-            (user.has_perm('gym.manage_gym') or user.has_perm('gym.gym_trainer'))
-            and not user.has_perm('gym.manage_gyms')
+            (user.has_perm(MANAGE_GYM) or user.has_perm(GYM_TRAINER))
+            and not user.has_perm(MANAGE_ALL_GYMS)
             and not is_same_gym(user, self.get_object())
         ):
             return HttpResponseForbidden()
@@ -669,7 +675,7 @@ class UserDetailView(LoginRequiredMixin, WgerMultiplePermissionRequiredMixin, De
 
         page_user = self.object  # type: User
         request_user = self.request.user  # type: User
-        context['enable_login_button'] = request_user.has_perm('gym.gym_trainer') and is_same_gym(
+        context['enable_login_button'] = request_user.has_perm(GYM_TRAINER) and is_same_gym(
             request_user, page_user
         )
         context['gym_name'] = None  # request_user.userprofile.gym.name
@@ -682,7 +688,7 @@ class UserListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
     """
 
     model = User
-    permission_required = ('gym.manage_gyms',)
+    permission_required = (MANAGE_ALL_GYMS,)
     template_name = 'user/list.html'
 
     def get_queryset(self):

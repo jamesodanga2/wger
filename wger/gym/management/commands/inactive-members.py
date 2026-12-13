@@ -26,6 +26,9 @@ from django.utils.translation import gettext as _
 # wger
 from wger.gym.helpers import is_any_gym_admin
 from wger.gym.models import Gym
+from wger.gym.permissions import (
+    GYM_TRAINER,
+)
 
 
 class Command(BaseCommand):
@@ -64,7 +67,7 @@ class Command(BaseCommand):
                     continue
 
                 # add to trainer list that will be notified
-                if user.has_perm('gym.gym_trainer'):
+                if user.has_perm(GYM_TRAINER):
                     trainer_list.append(user)
 
                 # Check appropriate permissions
