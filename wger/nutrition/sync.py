@@ -492,6 +492,42 @@ def _open_jsonl(file_path: Path):
     return open(file_path, 'r', encoding='utf-8')
 
 
+def _save_ingredient_batch(
+    bulk_bucket: List[tuple[Ingredient, list[WeightUnitData] | None]],
+) -> tuple[int, int]:
+    """
+    Bulk-insert a batch of new ingredients together with their weight units.
+
+    If any step fails (the bulk insert, the re-fetch or a weight unit sync),
+    every ingredient of the batch is saved on its own instead, so a single bad
+    row does not lose the whole batch. Returns (saved, errors).
+    """
+    try:
+        Ingredient.objects.bulk_create([item[0] for item in bulk_bucket])
+        # Re-fetch to ensure PKs are populated (not all DBs
+        # return PKs from bulk_create)
+        uuids = [item[0].uuid for item in bulk_bucket]
+        saved = {str(i.uuid): i for i in Ingredient.objects.filter(uuid__in=uuids)}
+        for ingredient, units_data in bulk_bucket:
+            refetched = saved.get(str(ingredient.uuid))
+            if units_data is not None and refetched is not None:
+                sync_weight_units(refetched, units_data)
+        return len(bulk_bucket), 0
+    except Exception:
+        # Fall back to individual saves
+        saved_count = 0
+        errors = 0
+        for ingredient, units_data in bulk_bucket:
+            try:
+                ingredient.save()
+                if units_data is not None:
+                    sync_weight_units(ingredient, units_data)
+                saved_count += 1
+            except Exception:
+                errors += 1
+        return saved_count, errors
+
+
 def sync_ingredients_from_dump(
     print_fn,
     file_path: Path,
@@ -551,27 +587,9 @@ def sync_ingredients_from_dump(
             if mode == SyncMode.INSERT:
                 bulk_bucket.append((Ingredient(**ingredient_data), weight_units_data))
                 if len(bulk_bucket) >= BULK_SIZE:
-                    try:
-                        Ingredient.objects.bulk_create([item[0] for item in bulk_bucket])
-                        # Re-fetch to ensure PKs are populated (not all DBs
-                        # return PKs from bulk_create)
-                        uuids = [item[0].uuid for item in bulk_bucket]
-                        saved = {str(i.uuid): i for i in Ingredient.objects.filter(uuid__in=uuids)}
-                        for ingredient, units_data in bulk_bucket:
-                            refetched = saved.get(str(ingredient.uuid))
-                            if units_data is not None and refetched is not None:
-                                sync_weight_units(refetched, units_data)
-                        count += len(bulk_bucket)
-                    except Exception:
-                        # Fall back to individual saves
-                        for ingredient, units_data in bulk_bucket:
-                            try:
-                                ingredient.save()
-                                if units_data is not None:
-                                    sync_weight_units(ingredient, units_data)
-                                count += 1
-                            except Exception:
-                                errors += 1
+                    saved_count, error_count = _save_ingredient_batch(bulk_bucket)
+                    count += saved_count
+                    errors += error_count
                     bulk_bucket = []
             else:
                 try:
@@ -588,24 +606,9 @@ def sync_ingredients_from_dump(
 
     # Flush remaining items in INSERT mode
     if mode == SyncMode.INSERT and bulk_bucket:
-        try:
-            Ingredient.objects.bulk_create([item[0] for item in bulk_bucket])
-            uuids = [item[0].uuid for item in bulk_bucket]
-            saved = {str(i.uuid): i for i in Ingredient.objects.filter(uuid__in=uuids)}
-            for ingredient, units_data in bulk_bucket:
-                refetched = saved.get(str(ingredient.uuid))
-                if units_data is not None and refetched is not None:
-                    sync_weight_units(refetched, units_data)
-            count += len(bulk_bucket)
-        except Exception:
-            for ingredient, units_data in bulk_bucket:
-                try:
-                    ingredient.save()
-                    if units_data is not None:
-                        sync_weight_units(ingredient, units_data)
-                    count += 1
-                except Exception:
-                    errors += 1
+        saved_count, error_count = _save_ingredient_batch(bulk_bucket)
+        count += saved_count
+        errors += error_count
 
     pbar.close()
 
