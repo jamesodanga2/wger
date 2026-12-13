@@ -25,6 +25,8 @@ from wger.core.tests.base_testcase import WgerTestCase
 from wger.manager.dataclasses import SetConfigData
 from wger.manager.models import (
     MaxRepetitionsConfig,
+    MaxRestConfig,
+    MaxRiRConfig,
     MaxWeightConfig,
     RepetitionsConfig,
     RestConfig,
@@ -1199,6 +1201,44 @@ class SlotEntryTestCase(WgerTestCase):
                 self.assertEqual(data.repetitions_unit, expected_unit)
                 self.assertEqual(data.repetitions_unit_name, expected_name)
                 self.assertIsNone(data.repetitions)
+
+    def test_max_values_only_emitted_above_base_value(self):
+        """
+        Max repetitions, RiR and rest are only part of the config data when they are
+        above their base value
+        """
+        RepetitionsConfig(slot_entry=self.slot_entry, iteration=1, value=8).save()
+        MaxRepetitionsConfig(slot_entry=self.slot_entry, iteration=1, value=12).save()
+        RiRConfig(slot_entry=self.slot_entry, iteration=1, value=2).save()
+        MaxRiRConfig(slot_entry=self.slot_entry, iteration=1, value=2).save()
+        RestConfig(slot_entry=self.slot_entry, iteration=1, value=120).save()
+        MaxRestConfig(slot_entry=self.slot_entry, iteration=1, value=90).save()
+
+        data = self.slot_entry.get_config_data(1)
+
+        self.assertEqual(data.repetitions, Decimal(8))
+        self.assertEqual(data.max_repetitions, Decimal(12))
+        self.assertEqual(data.rir, Decimal(2))
+        self.assertIsNone(data.max_rir)
+        self.assertEqual(data.rest, Decimal(120))
+        self.assertIsNone(data.max_rest)
+
+    def test_weight_unit_fields_only_set_with_weight(self):
+        """
+        Weight unit and rounding are only part of the config data when there is a weight
+        """
+        without_weight = self.slot_entry.get_config_data(1)
+        self.assertIsNone(without_weight.weight_unit)
+        self.assertIsNone(without_weight.weight_unit_name)
+        self.assertIsNone(without_weight.weight_rounding)
+
+        WeightConfig(slot_entry=self.slot_entry, iteration=1, value=20).save()
+        cache.clear()
+
+        with_weight = self.slot_entry.get_config_data(1)
+        self.assertEqual(with_weight.weight_unit, self.slot_entry.weight_unit_id)
+        self.assertEqual(with_weight.weight_unit_name, self.slot_entry.weight_unit.name)
+        self.assertEqual(with_weight.weight_rounding, self.slot_entry.weight_rounding)
 
     def test_has_progression_flag(self):
         """Tests that the has_progression flag is automatically set"""
