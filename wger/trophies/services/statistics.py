@@ -178,7 +178,11 @@ class UserStatisticsService:
         elif workout_log and workout_log.session:
             session_date = workout_log.session.local_day_in(tz)
 
-        if session_date and cls._update_daily_streak(stats, session_date):
+        # Only a workout on a later day than the last one changes the streaks
+        if session_date and (
+            stats.last_workout_date is None or session_date > stats.last_workout_date
+        ):
+            cls._update_daily_streak(stats, session_date)
             cls._update_weekend_streak_incremental(stats, session_date, tz)
 
         # Update workout times if session has time info. Skipped without a
@@ -194,7 +198,7 @@ class UserStatisticsService:
         return stats
 
     @classmethod
-    def _update_workout_time_range(cls, stats: UserStatistics, session_time: datetime.time):
+    def _update_workout_time_range(cls, stats: UserStatistics, session_time: datetime.time) -> None:
         """
         Widen the earliest/latest workout time of the statistics to include session_time
         """
@@ -204,17 +208,13 @@ class UserStatisticsService:
             stats.latest_workout_time = session_time
 
     @classmethod
-    def _update_daily_streak(cls, stats: UserStatistics, session_date: datetime.date) -> bool:
+    def _update_daily_streak(cls, stats: UserStatistics, session_date: datetime.date) -> None:
         """
-        Update the daily streak and the date-based flags for a workout on session_date
+        Update the daily streak and the date-based flags for a workout on a new day
 
-        Returns False and changes nothing if the date is not after the last
-        workout date (same day or an older workout).
+        session_date must be after the last workout date of the statistics.
         """
         last_date = stats.last_workout_date
-        if last_date is not None and session_date <= last_date:
-            return False
-
         days_gap = (session_date - last_date).days if last_date else None
         if days_gap == 1:
             stats.current_streak += 1
@@ -229,8 +229,6 @@ class UserStatisticsService:
 
         if session_date.month == 1 and session_date.day == 1:
             stats.worked_out_jan_1 = True
-
-        return True
 
     @classmethod
     def handle_workout_deletion(cls, user: User) -> UserStatistics:
