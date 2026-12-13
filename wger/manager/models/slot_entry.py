@@ -369,6 +369,61 @@ class SlotEntry(models.Model):
 
         return state.value
 
+    def _rounded_max(
+        self, max_value: Decimal | None, base_value: Decimal | None, field: str
+    ) -> Decimal | None:
+        """
+        Rounded max value of a range, or None if it isn't above the base value
+        """
+        if max_value and base_value and max_value > base_value:
+            return round_value(max_value, self._display_rounding(field))
+        return None
+
+    def _build_config_data(self, states: dict) -> SetConfigData:
+        """
+        Turn the walked progression states into the displayed set configuration
+        """
+        sets = states['sets'].value
+        weight = states['weight'].value
+        repetitions = states['repetitions'].value
+        rir = states['rir'].value
+        rest = states['rest'].value
+
+        # "Until Failure" and "Max Reps" don't need a repetitions value
+        has_repetitions_unit = repetitions is not None or self.repetition_unit_id in (
+            REP_UNIT_TILL_FAILURE,
+            REP_UNIT_MAX_REPS,
+        )
+
+        return SetConfigData(
+            slot_entry_id=self.id,
+            exercise=self.exercise_id,
+            type=str(self.type),
+            comment=self.comment,
+            sets=sets if sets is not None else 1,
+            max_sets=round_value(states['maxsets'].value, 1),
+            weight=round_value(weight, self._display_rounding('weight')),
+            max_weight=self._rounded_max(states['maxweight'].value, weight, 'weight'),
+            weight_rounding=self.weight_rounding if weight is not None else None,
+            weight_unit=self.weight_unit_id if weight is not None else None,
+            weight_unit_name=self.weight_unit.name
+            if weight is not None and self.weight_unit is not None
+            else None,
+            repetitions=round_value(repetitions, self._display_rounding('repetitions')),
+            max_repetitions=self._rounded_max(
+                states['maxrepetitions'].value, repetitions, 'repetitions'
+            ),
+            repetitions_rounding=self.repetition_rounding if repetitions is not None else None,
+            repetitions_unit=self.repetition_unit_id if has_repetitions_unit else None,
+            repetitions_unit_name=self.repetition_unit.name
+            if has_repetitions_unit and self.repetition_unit is not None
+            else None,
+            rir=round_value(rir, self._display_rounding('rir')),
+            max_rir=self._rounded_max(states['maxrir'].value, rir, 'rir'),
+            rest=round_value(rest, self._display_rounding('rest')),
+            max_rest=self._rounded_max(states['maxrest'].value, rest, 'rest'),
+        )
+
     def _display_rounding(self, field: str) -> Decimal | int | None:
         """Rounding applied to a field for display and requirement thresholds"""
         return {
@@ -523,61 +578,7 @@ class SlotEntry(models.Model):
                 )
                 states[field].apply(candidate, is_open, FIELD_CAPS[field])
 
-        sets = states['sets'].value
-        max_sets = states['maxsets'].value
-
-        weight = states['weight'].value
-        max_weight = states['maxweight'].value
-
-        repetitions = states['repetitions'].value
-        max_repetitions = states['maxrepetitions'].value
-
-        rir = states['rir'].value
-        max_rir = states['maxrir'].value
-
-        rest = states['rest'].value
-        max_rest = states['maxrest'].value
-
-        # "Until Failure" and "Max Reps" don't need a repetitions value
-        has_repetitions_unit = repetitions is not None or self.repetition_unit_id in (
-            REP_UNIT_TILL_FAILURE,
-            REP_UNIT_MAX_REPS,
-        )
-
-        result = SetConfigData(
-            slot_entry_id=self.id,
-            exercise=self.exercise_id,
-            type=str(self.type),
-            comment=self.comment,
-            sets=sets if sets is not None else 1,
-            max_sets=round_value(max_sets, 1),
-            weight=round_value(weight, self._display_rounding('weight')),
-            max_weight=round_value(max_weight, self._display_rounding('weight'))
-            if max_weight and weight and max_weight > weight
-            else None,
-            weight_rounding=self.weight_rounding if weight is not None else None,
-            weight_unit=self.weight_unit_id if weight is not None else None,
-            weight_unit_name=self.weight_unit.name
-            if weight is not None and self.weight_unit is not None
-            else None,
-            repetitions=round_value(repetitions, self._display_rounding('repetitions')),
-            max_repetitions=round_value(max_repetitions, self._display_rounding('repetitions'))
-            if max_repetitions and repetitions and max_repetitions > repetitions
-            else None,
-            repetitions_rounding=self.repetition_rounding if repetitions is not None else None,
-            repetitions_unit=self.repetition_unit_id if has_repetitions_unit else None,
-            repetitions_unit_name=self.repetition_unit.name
-            if has_repetitions_unit and self.repetition_unit is not None
-            else None,
-            rir=round_value(rir, self._display_rounding('rir')),
-            max_rir=round_value(max_rir, self._display_rounding('rir'))
-            if max_rir and rir and max_rir > rir
-            else None,
-            rest=round_value(rest, self._display_rounding('rest')),
-            max_rest=round_value(max_rest, self._display_rounding('rest'))
-            if max_rest and rest and max_rest > rest
-            else None,
-        )
+        result = self._build_config_data(states)
 
         cache.set(
             key,
