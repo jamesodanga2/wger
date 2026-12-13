@@ -62,6 +62,11 @@ class RecalculateStatisticsCommandTestCase(WgerTestCase):
         self.assertIn('Total workouts:', out)
         self.assertIn('Recalculation complete for admin', out)
 
+    def test_verbosity_zero_prints_nothing(self):
+        with patch(UPDATE_STATISTICS):
+            self.assertEqual(self.run_command('--user', 'admin', verbosity=0), '')
+            self.assertEqual(self.run_command('--all', verbosity=0), '')
+
     def test_single_user_only_updates_that_user(self):
         with patch(UPDATE_STATISTICS) as update:
             self.run_command('--user', 'admin')

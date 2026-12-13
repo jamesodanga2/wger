@@ -24,6 +24,7 @@ from django.core.management.base import (
     BaseCommand,
     CommandError,
 )
+from django.db.models import QuerySet
 from django.utils import timezone
 
 # Third Party
@@ -85,7 +86,7 @@ class Command(BaseCommand):
         else:
             self._recalculate_all(active_only, verbosity)
 
-    def _recalculate_user(self, username: str, verbosity: int):
+    def _recalculate_user(self, username: str, verbosity: int) -> None:
         """
         Recalculate the statistics of one user
         """
@@ -114,32 +115,30 @@ class Command(BaseCommand):
         if verbosity >= 1:
             self.stdout.write(self.style.SUCCESS(f'\nRecalculation complete for {username}'))
 
-    def _select_users(self, active_only: bool, verbosity: int):
+    def _select_users(self, active_only: bool) -> tuple[QuerySet[User], str]:
         """
         All users, or only those who logged in recently with active_only
+
+        Returns the users and the header line describing the selection.
         """
         users = User.objects.all()
+        if not active_only:
+            return users, 'Recalculating statistics for all users'
 
-        if active_only:
-            inactive_days = settings.WGER_SETTINGS.get('TROPHIES_INACTIVE_USER_DAYS', 30)
-            inactive_threshold = timezone.now() - timedelta(days=inactive_days)
-            users = users.filter(last_login__gte=inactive_threshold)
+        inactive_days = settings.WGER_SETTINGS.get('TROPHIES_INACTIVE_USER_DAYS', 30)
+        inactive_threshold = timezone.now() - timedelta(days=inactive_days)
+        header = (
+            f'Recalculating statistics for active users (logged in within {inactive_days} days)'
+        )
+        return users.filter(last_login__gte=inactive_threshold), header
 
-            if verbosity >= 1:
-                self.stdout.write(
-                    f'Recalculating statistics for active users '
-                    f'(logged in within {inactive_days} days)'
-                )
-        elif verbosity >= 1:
-            self.stdout.write('Recalculating statistics for all users')
-
-        return users
-
-    def _recalculate_all(self, active_only: bool, verbosity: int):
+    def _recalculate_all(self, active_only: bool, verbosity: int) -> None:
         """
         Recalculate the statistics of all (or all active) users and print a summary
         """
-        users = self._select_users(active_only, verbosity)
+        users, header = self._select_users(active_only)
+        if verbosity >= 1:
+            self.stdout.write(header)
 
         total_users = users.count()
         processed = 0
