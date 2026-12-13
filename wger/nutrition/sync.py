@@ -498,8 +498,9 @@ def _save_ingredient_batch(
     """
     Bulk-insert a batch of new ingredients together with their weight units.
 
-    If the bulk insert fails, every ingredient is saved on its own so a single
-    bad row does not lose the whole batch. Returns (saved, errors).
+    If any step fails (the bulk insert, the re-fetch or a weight unit sync),
+    every ingredient of the batch is saved on its own instead, so a single bad
+    row does not lose the whole batch. Returns (saved, errors).
     """
     try:
         Ingredient.objects.bulk_create([item[0] for item in bulk_bucket])
