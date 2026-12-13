@@ -134,3 +134,10 @@ class EvaluateTrophiesCommandTestCase(WgerTestCase):
 
         reevaluate.assert_not_called()
         evaluate.assert_not_called()
+
+    def test_user_and_trophy_zero_cannot_be_combined(self):
+        with patch(EVALUATE_USER) as evaluate:
+            with self.assertRaisesMessage(CommandError, '--user and --trophy cannot be combined'):
+                self.run_command('--user', 'admin', '--trophy', '0')
+
+        evaluate.assert_not_called()

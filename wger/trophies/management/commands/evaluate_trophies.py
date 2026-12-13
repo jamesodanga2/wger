@@ -86,7 +86,7 @@ class Command(BaseCommand):
         if not username and not trophy_id and not evaluate_all:
             raise CommandError('Please specify --user, --trophy, or --all. See help for details.')
 
-        if username and trophy_id:
+        if username and trophy_id is not None:
             raise CommandError('--user and --trophy cannot be combined.')
 
         if username:
