@@ -245,6 +245,39 @@ class IncrementWorkoutStreakTestCase(WgerTestCase):
         self.assertEqual(stats.current_streak, 1)
         self.assertEqual(stats.last_inactive_date, datetime.date(2024, 3, 1))
 
+    def test_inactive_date_needs_a_gap_of_at_least_thirty_days(self):
+        self.increment(datetime.date(2024, 3, 1))
+        stats = self.increment(datetime.date(2024, 3, 30))
+        self.assertIsNone(stats.last_inactive_date)
+
+        stats = self.increment(datetime.date(2024, 4, 29))
+        self.assertEqual(stats.last_inactive_date, datetime.date(2024, 3, 30))
+
+    def test_earlier_workout_date_changes_nothing(self):
+        self.increment(datetime.date(2024, 3, 9))
+        self.increment(datetime.date(2024, 3, 10))
+        stats = self.increment(datetime.date(2024, 3, 1))
+
+        self.assertEqual(stats.current_streak, 2)
+        self.assertEqual(stats.last_workout_date, datetime.date(2024, 3, 10))
+
+    def test_finished_sessions_widen_the_workout_time_range(self):
+        profile = self.user.userprofile
+        profile.time_zone = 'UTC'
+        profile.save()
+
+        for hour in (12, 6, 21, 9):
+            start = datetime.datetime(2024, 3, 1, hour, 0, tzinfo=datetime.UTC)
+            session = WorkoutSession(
+                user=self.user,
+                datetime_start=start,
+                datetime_end=start + datetime.timedelta(hours=1),
+            )
+            stats = UserStatisticsService.increment_workout(self.user, session=session)
+
+        self.assertEqual(stats.earliest_workout_time, datetime.time(6, 0))
+        self.assertEqual(stats.latest_workout_time, datetime.time(21, 0))
+
     def test_jan_first_workout_is_flagged(self):
         stats = self.increment(datetime.date(2024, 1, 1))
         self.assertTrue(stats.worked_out_jan_1)
