@@ -37,6 +37,9 @@ from wger.utils.units import AbstractWeight
 
 logger = logging.getLogger(__name__)
 
+# A gap of at least this many days between two workouts counts as inactivity (Phoenix trophy)
+INACTIVITY_GAP_DAYS = 30
+
 
 class UserStatisticsService:
     """
@@ -175,55 +178,59 @@ class UserStatisticsService:
         elif workout_log and workout_log.session:
             session_date = workout_log.session.local_day_in(tz)
 
-        if session_date:
-            # Check if this is a new workout day
-            is_new_day = stats.last_workout_date is None or session_date > stats.last_workout_date
-
-            if is_new_day:
-                # Update streak
-                if stats.last_workout_date:
-                    days_gap = (session_date - stats.last_workout_date).days
-                    if days_gap == 1:
-                        # Consecutive day - extend streak
-                        stats.current_streak += 1
-                    elif days_gap > 1:
-                        # Gap in workouts - check for Phoenix trophy trigger
-                        if days_gap >= 30:
-                            stats.last_inactive_date = stats.last_workout_date
-                        # Reset streak
-                        stats.current_streak = 1
-                else:
-                    # First workout ever
-                    stats.current_streak = 1
-
-                # Update longest streak
-                if stats.current_streak > stats.longest_streak:
-                    stats.longest_streak = stats.current_streak
-
-                # Update last workout date
-                stats.last_workout_date = session_date
-
-                # Check for Jan 1st workout
-                if session_date.month == 1 and session_date.day == 1:
-                    stats.worked_out_jan_1 = True
-
-                # Update weekend streak
-                cls._update_weekend_streak_incremental(stats, session_date, tz)
+        if session_date and cls._update_daily_streak(stats, session_date):
+            cls._update_weekend_streak_incremental(stats, session_date, tz)
 
         # Update workout times if session has time info. Skipped without a
         # reported zone, see update_statistics
         if session and session.datetime_end and profile.time_zone:
             session_time = timezone.localtime(session.datetime_start, timezone=tz).time()
-            if stats.earliest_workout_time is None or session_time < stats.earliest_workout_time:
-                stats.earliest_workout_time = session_time
-            if stats.latest_workout_time is None or session_time > stats.latest_workout_time:
-                stats.latest_workout_time = session_time
+            cls._update_workout_time_range(stats, session_time)
 
         # Count sessions for total workouts (recalculate to be accurate)
         stats.total_workouts = WorkoutSession.objects.filter(user=user).count()
 
         stats.save()
         return stats
+
+    @classmethod
+    def _update_workout_time_range(cls, stats: UserStatistics, session_time: datetime.time):
+        """
+        Widen the earliest/latest workout time of the statistics to include session_time
+        """
+        if stats.earliest_workout_time is None or session_time < stats.earliest_workout_time:
+            stats.earliest_workout_time = session_time
+        if stats.latest_workout_time is None or session_time > stats.latest_workout_time:
+            stats.latest_workout_time = session_time
+
+    @classmethod
+    def _update_daily_streak(cls, stats: UserStatistics, session_date: datetime.date) -> bool:
+        """
+        Update the daily streak and the date-based flags for a workout on session_date
+
+        Returns False and changes nothing if the date is not after the last
+        workout date (same day or an older workout).
+        """
+        last_date = stats.last_workout_date
+        if last_date is not None and session_date <= last_date:
+            return False
+
+        days_gap = (session_date - last_date).days if last_date else None
+        if days_gap == 1:
+            stats.current_streak += 1
+        else:
+            # First workout ever or a gap: a new streak starts
+            if days_gap is not None and days_gap >= INACTIVITY_GAP_DAYS:
+                stats.last_inactive_date = last_date
+            stats.current_streak = 1
+
+        stats.longest_streak = max(stats.longest_streak, stats.current_streak)
+        stats.last_workout_date = session_date
+
+        if session_date.month == 1 and session_date.day == 1:
+            stats.worked_out_jan_1 = True
+
+        return True
 
     @classmethod
     def handle_workout_deletion(cls, user: User) -> UserStatistics:
@@ -500,7 +507,7 @@ class UserStatisticsService:
 
         for i in range(1, len(unique_dates)):
             gap = (unique_dates[i] - unique_dates[i - 1]).days
-            if gap >= 30:
+            if gap >= INACTIVITY_GAP_DAYS:
                 last_inactive = unique_dates[i - 1]
 
         return last_inactive
