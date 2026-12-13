@@ -18,6 +18,7 @@
 from django.contrib.auth.models import (
     Group,
     Permission,
+    User,
 )
 from django.db.models import Q
 from django.utils import timezone
@@ -204,7 +205,7 @@ GYM_ROLE_GROUPS = {
 }
 
 
-def get_gym_roles(member) -> list[str]:
+def get_gym_roles(member: User) -> list[str]:
     """
     Return the gym roles of a member, based on the gym permission groups they are in
     """
@@ -212,14 +213,14 @@ def get_gym_roles(member) -> list[str]:
     return [role for role, group in GYM_ROLE_GROUPS.items() if group in group_names]
 
 
-def clear_gym_roles(member):
+def clear_gym_roles(member: User) -> None:
     """
     Take the member out of every gym permission group, leaving other groups alone
     """
     member.groups.remove(*(Group.objects.get(name=name) for name in GYM_ROLE_GROUPS.values()))
 
 
-def add_gym_roles(member, roles):
+def add_gym_roles(member: User, roles: list[str]) -> None:
     """
     Put the member into the permission group of every given gym role
     """
