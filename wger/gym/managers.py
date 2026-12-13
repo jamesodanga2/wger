@@ -22,6 +22,13 @@ from django.contrib.auth.models import (
 from django.db import models
 from django.db.models import Q
 
+# wger
+from wger.gym.permissions import (
+    GYM_TRAINER_CODENAME,
+    MANAGE_ALL_GYMS_CODENAME,
+    MANAGE_GYM_CODENAME,
+)
+
 
 class GymManager(models.Manager):
     """
@@ -32,9 +39,9 @@ class GymManager(models.Manager):
         """
         Returns all members for this gym (i.e non-admin ones)
         """
-        perm_gym = Permission.objects.get(codename='manage_gym')
-        perm_gyms = Permission.objects.get(codename='manage_gyms')
-        perm_trainer = Permission.objects.get(codename='gym_trainer')
+        perm_gym = Permission.objects.get(codename=MANAGE_GYM_CODENAME)
+        perm_gyms = Permission.objects.get(codename=MANAGE_ALL_GYMS_CODENAME)
+        perm_trainer = Permission.objects.get(codename=GYM_TRAINER_CODENAME)
 
         users = User.objects.filter(userprofile__gym_id=gym_pk)
         return users.exclude(
@@ -47,9 +54,9 @@ class GymManager(models.Manager):
         """
         Returns all admins for this gym (i.e trainers, managers, etc.)
         """
-        perm_gym = Permission.objects.get(codename='manage_gym')
-        perm_gyms = Permission.objects.get(codename='manage_gyms')
-        perm_trainer = Permission.objects.get(codename='gym_trainer')
+        perm_gym = Permission.objects.get(codename=MANAGE_GYM_CODENAME)
+        perm_gyms = Permission.objects.get(codename=MANAGE_ALL_GYMS_CODENAME)
+        perm_trainer = Permission.objects.get(codename=GYM_TRAINER_CODENAME)
 
         users = User.objects.filter(userprofile__gym_id=gym_pk)
         return users.filter(

@@ -14,14 +14,19 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 
-# Full names of the gym permissions (see Gym.Meta.permissions), as used by
-# user.has_perm() and PermissionRequiredMixin.permission_required
+# Codenames of the gym permissions, as declared in Gym.Meta.permissions and
+# looked up with Permission.objects.get(codename=...)
 
 # Trainer: can see the users of their gym
-GYM_TRAINER = 'gym.gym_trainer'
+GYM_TRAINER_CODENAME = 'gym_trainer'
 
 # Admin: can manage the users of their gym
-MANAGE_GYM = 'gym.manage_gym'
+MANAGE_GYM_CODENAME = 'manage_gym'
 
 # Admin: can administrate all gyms of the installation
-MANAGE_ALL_GYMS = 'gym.manage_gyms'
+MANAGE_ALL_GYMS_CODENAME = 'manage_gyms'
+
+# Full names, as used by user.has_perm() and PermissionRequiredMixin.permission_required
+GYM_TRAINER = f'gym.{GYM_TRAINER_CODENAME}'
+MANAGE_GYM = f'gym.{MANAGE_GYM_CODENAME}'
+MANAGE_ALL_GYMS = f'gym.{MANAGE_ALL_GYMS_CODENAME}'

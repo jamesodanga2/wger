@@ -26,8 +26,11 @@ from django.utils import timezone
 # wger
 from wger.gym.permissions import (
     GYM_TRAINER,
+    GYM_TRAINER_CODENAME,
     MANAGE_ALL_GYMS,
+    MANAGE_ALL_GYMS_CODENAME,
     MANAGE_GYM,
+    MANAGE_GYM_CODENAME,
 )
 
 
@@ -148,14 +151,14 @@ def outranks(actor, target) -> bool:
     if actor.is_superuser:
         return True
 
-    if holds_gym_permission(target, 'manage_gyms'):
+    if holds_gym_permission(target, MANAGE_ALL_GYMS_CODENAME):
         return False
 
     if actor.has_perm(MANAGE_ALL_GYMS):
         return True
 
     return not holds_gym_permission(
-        target, 'manage_gym', 'gym_trainer'
+        target, MANAGE_GYM_CODENAME, GYM_TRAINER_CODENAME
     ) and not holds_permissions_beyond(target, actor)
 
 
@@ -171,9 +174,11 @@ def may_change_activation(actor, target) -> bool:
         return True
 
     if actor.has_perm(MANAGE_GYM):
-        return not holds_gym_permission(target, 'manage_gyms')
+        return not holds_gym_permission(target, MANAGE_ALL_GYMS_CODENAME)
 
-    return not holds_gym_permission(target, 'manage_gyms', 'manage_gym', 'gym_trainer')
+    return not holds_gym_permission(
+        target, MANAGE_ALL_GYMS_CODENAME, MANAGE_GYM_CODENAME, GYM_TRAINER_CODENAME
+    )
 
 
 def get_permission_list(user):

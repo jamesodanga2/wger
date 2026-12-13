@@ -88,6 +88,7 @@ from wger.gym.models import (
 from wger.gym.permissions import (
     GYM_TRAINER,
     MANAGE_ALL_GYMS,
+    MANAGE_ALL_GYMS_CODENAME,
     MANAGE_GYM,
 )
 from wger.utils.generic_views import (
@@ -323,7 +324,9 @@ def gym_permissions_user_edit(request, user_pk):
         return HttpResponseForbidden()
 
     # Saving removes all gym roles, so the member must not hold one the user can't grant
-    if not user.has_perm(MANAGE_ALL_GYMS) and holds_gym_permission(member, 'manage_gyms'):
+    if not user.has_perm(MANAGE_ALL_GYMS) and holds_gym_permission(
+        member, MANAGE_ALL_GYMS_CODENAME
+    ):
         return HttpResponseForbidden()
 
     # Calculate available user permissions

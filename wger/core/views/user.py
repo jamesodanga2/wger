@@ -99,8 +99,11 @@ from wger.gym.models import (
 )
 from wger.gym.permissions import (
     GYM_TRAINER,
+    GYM_TRAINER_CODENAME,
     MANAGE_ALL_GYMS,
+    MANAGE_ALL_GYMS_CODENAME,
     MANAGE_GYM,
+    MANAGE_GYM_CODENAME,
 )
 from wger.manager.models import (
     Routine,
@@ -164,7 +167,9 @@ def delete(request, user_pk=None):
         if not request.user.has_perm(MANAGE_ALL_GYMS) and (
             not request.user.has_perm(MANAGE_GYM)
             or not is_same_gym(request.user, user)
-            or holds_gym_permission(user, 'manage_gym', 'gym_trainer', 'manage_gyms')
+            or holds_gym_permission(
+                user, MANAGE_GYM_CODENAME, GYM_TRAINER_CODENAME, MANAGE_ALL_GYMS_CODENAME
+            )
         ):
             return HttpResponseForbidden()
     else:
