@@ -85,6 +85,11 @@ from wger.gym.models import (
     GymAdminConfig,
     GymUserConfig,
 )
+from wger.gym.permissions import (
+    GYM_TRAINER,
+    MANAGE_ALL_GYMS,
+    MANAGE_GYM,
+)
 from wger.utils.generic_views import (
     WgerDeleteMixin,
     WgerFormMixin,
@@ -102,7 +107,7 @@ class GymListView(LoginRequiredMixin, PermissionRequiredMixin, ListView):
     """
 
     model = Gym
-    permission_required = 'gym.manage_gyms'
+    permission_required = MANAGE_ALL_GYMS
     template_name = 'gym/list.html'
 
     def get_context_data(self, **kwargs):
@@ -120,15 +125,15 @@ class GymUserListView(LoginRequiredMixin, WgerMultiplePermissionRequiredMixin, L
     """
 
     model = User
-    permission_required = ('gym.manage_gym', 'gym.gym_trainer', 'gym.manage_gyms')
+    permission_required = (MANAGE_GYM, GYM_TRAINER, MANAGE_ALL_GYMS)
     template_name = 'gym/member_list.html'
 
     def dispatch(self, request, *args, **kwargs):
         """
         Only managers and trainers for this gym can access the members
         """
-        if request.user.has_perm('gym.manage_gyms') or (
-            (request.user.has_perm('gym.manage_gym') or request.user.has_perm('gym.gym_trainer'))
+        if request.user.has_perm(MANAGE_ALL_GYMS) or (
+            (request.user.has_perm(MANAGE_GYM) or request.user.has_perm(GYM_TRAINER))
             and request.user.userprofile.gym_id == int(self.kwargs['pk'])
         ):
             return super(GymUserListView, self).dispatch(request, *args, **kwargs)
@@ -149,9 +154,9 @@ class GymUserListView(LoginRequiredMixin, WgerMultiplePermissionRequiredMixin, L
                 {
                     'obj': u,
                     'perms': {
-                        'manage_gym': u.has_perm('gym.manage_gym'),
-                        'manage_gyms': u.has_perm('gym.manage_gyms'),
-                        'gym_trainer': u.has_perm('gym.gym_trainer'),
+                        'manage_gym': u.has_perm(MANAGE_GYM),
+                        'manage_gyms': u.has_perm(MANAGE_ALL_GYMS),
+                        'gym_trainer': u.has_perm(GYM_TRAINER),
                         'any_admin': is_any_gym_admin(u),
                     },
                 }
@@ -195,7 +200,7 @@ def gym_new_user_info(request):
     if not request.session.get('gym.user'):
         return HttpResponseRedirect(reverse('gym:gym:list'))
 
-    if not request.user.has_perm('gym.manage_gyms') and not request.user.has_perm('gym.manage_gym'):
+    if not request.user.has_perm(MANAGE_ALL_GYMS) and not request.user.has_perm(MANAGE_GYM):
         return HttpResponseForbidden()
 
     context = {
@@ -216,7 +221,7 @@ def gym_new_user_info_export(request):
     if not request.session.get('gym.user'):
         return HttpResponseRedirect(reverse('gym:gym:list'))
 
-    if not request.user.has_perm('gym.manage_gyms') and not request.user.has_perm('gym.manage_gym'):
+    if not request.user.has_perm(MANAGE_ALL_GYMS) and not request.user.has_perm(MANAGE_GYM):
         return HttpResponseForbidden()
 
     new_user = get_object_or_404(User, pk=request.session['gym.user']['user_pk'])
@@ -264,10 +269,10 @@ def reset_user_password(request, user_pk):
     if not request.user.is_authenticated:
         return HttpResponseForbidden()
 
-    if not request.user.has_perm('gym.manage_gyms') and not request.user.has_perm('gym.manage_gym'):
+    if not request.user.has_perm(MANAGE_ALL_GYMS) and not request.user.has_perm(MANAGE_GYM):
         return HttpResponseForbidden()
 
-    if request.user.has_perm('gym.manage_gym') and not is_same_gym(request.user, user):
+    if request.user.has_perm(MANAGE_GYM) and not is_same_gym(request.user, user):
         return HttpResponseForbidden()
 
     if not outranks(request.user, user):
@@ -311,14 +316,14 @@ def gym_permissions_user_edit(request, user_pk):
     if not user.is_authenticated:
         return HttpResponseForbidden()
 
-    if not user.has_perm('gym.manage_gyms') and not user.has_perm('gym.manage_gym'):
+    if not user.has_perm(MANAGE_ALL_GYMS) and not user.has_perm(MANAGE_GYM):
         return HttpResponseForbidden()
 
-    if user.has_perm('gym.manage_gym') and not is_same_gym(user, member):
+    if user.has_perm(MANAGE_GYM) and not is_same_gym(user, member):
         return HttpResponseForbidden()
 
     # Saving removes all gym roles, so the member must not hold one the user can't grant
-    if not user.has_perm('gym.manage_gyms') and holds_gym_permission(member, 'manage_gyms'):
+    if not user.has_perm(MANAGE_ALL_GYMS) and holds_gym_permission(member, 'manage_gyms'):
         return HttpResponseForbidden()
 
     # Calculate available user permissions
@@ -360,7 +365,7 @@ class GymAddUserView(
     model = User
     title = gettext_lazy('Add user to gym')
     success_url = reverse_lazy('gym:gym:new-user-data')
-    permission_required = ('gym.manage_gym', 'gym.manage_gyms')
+    permission_required = (MANAGE_GYM, MANAGE_ALL_GYMS)
     form_class = GymUserAddForm
 
     def get_initial(self):
@@ -376,16 +381,14 @@ class GymAddUserView(
         if not request.user.is_authenticated:
             return HttpResponseForbidden()
 
-        if not request.user.has_perm('gym.manage_gyms') and not request.user.has_perm(
-            'gym.manage_gym'
-        ):
+        if not request.user.has_perm(MANAGE_ALL_GYMS) and not request.user.has_perm(MANAGE_GYM):
             return HttpResponseForbidden()
 
         # Gym managers can edit their own gym only, general gym managers
         # can edit all gyms
         if (
-            request.user.has_perm('gym.manage_gym')
-            and not request.user.has_perm('gym.manage_gyms')
+            request.user.has_perm(MANAGE_GYM)
+            and not request.user.has_perm(MANAGE_ALL_GYMS)
             and request.user.userprofile.gym_id != int(self.kwargs['gym_pk'])
         ):
             return HttpResponseForbidden()
@@ -464,7 +467,7 @@ class GymUpdateView(WgerFormMixin, LoginRequiredMixin, PermissionRequiredMixin, 
         if not request.user.is_authenticated:
             return HttpResponseForbidden()
 
-        if request.user.has_perm('gym.manage_gym') and not request.user.has_perm('gym.manage_gyms'):
+        if request.user.has_perm(MANAGE_GYM) and not request.user.has_perm(MANAGE_ALL_GYMS):
             if request.user.userprofile.gym_id != int(self.kwargs['pk']):
                 return HttpResponseForbidden()
         return super(GymUpdateView, self).dispatch(request, *args, **kwargs)

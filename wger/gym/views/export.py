@@ -31,6 +31,10 @@ from django.utils.translation import gettext as _
 # wger
 from wger.gym.helpers import sanitize_csv_cell
 from wger.gym.models import Gym
+from wger.gym.permissions import (
+    MANAGE_ALL_GYMS,
+    MANAGE_GYM,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -43,10 +47,10 @@ def users(request, gym_pk):
     """
     gym = get_object_or_404(Gym, pk=gym_pk)
 
-    if not request.user.has_perm('gym.manage_gyms') and not request.user.has_perm('gym.manage_gym'):
+    if not request.user.has_perm(MANAGE_ALL_GYMS) and not request.user.has_perm(MANAGE_GYM):
         return HttpResponseForbidden()
 
-    if request.user.has_perm('gym.manage_gym') and request.user.userprofile.gym != gym:
+    if request.user.has_perm(MANAGE_GYM) and request.user.userprofile.gym != gym:
         return HttpResponseForbidden()
 
     # Create CSV 'file'

@@ -23,6 +23,13 @@ from django.contrib.auth.models import (
 from django.db.models import Q
 from django.utils import timezone
 
+# wger
+from wger.gym.permissions import (
+    GYM_TRAINER,
+    MANAGE_ALL_GYMS,
+    MANAGE_GYM,
+)
+
 
 def get_user_last_activity(user):
     """
@@ -87,11 +94,7 @@ def is_any_gym_admin(user):
     Small utility that checks that the user object has any administrator
     permissions
     """
-    return (
-        user.has_perm('gym.manage_gym')
-        or user.has_perm('gym.manage_gyms')
-        or user.has_perm('gym.gym_trainer')
-    )
+    return user.has_perm(MANAGE_GYM) or user.has_perm(MANAGE_ALL_GYMS) or user.has_perm(GYM_TRAINER)
 
 
 def holds_gym_permission(user, *codenames: str) -> bool:
@@ -148,7 +151,7 @@ def outranks(actor, target) -> bool:
     if holds_gym_permission(target, 'manage_gyms'):
         return False
 
-    if actor.has_perm('gym.manage_gyms'):
+    if actor.has_perm(MANAGE_ALL_GYMS):
         return True
 
     return not holds_gym_permission(
@@ -164,10 +167,10 @@ def may_change_activation(actor, target) -> bool:
     - managers can't (de)activate general managers or superusers
     - trainers only (de)activate accounts without any gym role
     """
-    if actor.has_perm('gym.manage_gyms'):
+    if actor.has_perm(MANAGE_ALL_GYMS):
         return True
 
-    if actor.has_perm('gym.manage_gym'):
+    if actor.has_perm(MANAGE_GYM):
         return not holds_gym_permission(target, 'manage_gyms')
 
     return not holds_gym_permission(target, 'manage_gyms', 'manage_gym', 'gym_trainer')
@@ -186,10 +189,10 @@ def get_permission_list(user):
 
     form_group_permission = ['user', 'trainer']
 
-    if user.has_perm('gym.manage_gym'):
+    if user.has_perm(MANAGE_GYM):
         form_group_permission.append('admin')
 
-    if user.has_perm('gym.manage_gyms'):
+    if user.has_perm(MANAGE_ALL_GYMS):
         form_group_permission.append('admin')
         form_group_permission.append('manager')
 
