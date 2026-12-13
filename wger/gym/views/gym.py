@@ -27,7 +27,6 @@ from django.contrib.auth.mixins import (
     PermissionRequiredMixin,
 )
 from django.contrib.auth.models import (
-    Group,
     User,
 )
 from django.http.response import (
@@ -71,6 +70,9 @@ from wger.gym.forms import (
     GymUserPermissionForm,
 )
 from wger.gym.helpers import (
+    add_gym_roles,
+    clear_gym_roles,
+    get_gym_roles,
     get_permission_list,
     holds_gym_permission,
     is_any_gym_admin,
@@ -326,41 +328,15 @@ def gym_permissions_user_edit(request, user_pk):
         form = GymUserPermissionForm(available_roles=form_group_permission, data=request.POST)
 
         if form.is_valid():
-            # Remove the user from all gym permission groups
-            member.groups.remove(Group.objects.get(name='gym_member'))
-            member.groups.remove(Group.objects.get(name='gym_trainer'))
-            member.groups.remove(Group.objects.get(name='gym_manager'))
-            member.groups.remove(Group.objects.get(name='general_gym_manager'))
-
-            # Set appropriate permission groups
-            if 'user' in form.cleaned_data['role']:
-                member.groups.add(Group.objects.get(name='gym_member'))
-            if 'trainer' in form.cleaned_data['role']:
-                member.groups.add(Group.objects.get(name='gym_trainer'))
-            if 'admin' in form.cleaned_data['role']:
-                member.groups.add(Group.objects.get(name='gym_manager'))
-            if 'manager' in form.cleaned_data['role']:
-                member.groups.add(Group.objects.get(name='general_gym_manager'))
+            clear_gym_roles(member)
+            add_gym_roles(member, form.cleaned_data['role'])
 
             return HttpResponseRedirect(
                 reverse('gym:gym:user-list', kwargs={'pk': member.userprofile.gym.pk})
             )
     else:
-        initial_data = {}
-        if member.groups.filter(name='gym_member').exists():
-            initial_data['user'] = True
-
-        if member.groups.filter(name='gym_trainer').exists():
-            initial_data['trainer'] = True
-
-        if member.groups.filter(name='gym_manager').exists():
-            initial_data['admin'] = True
-
-        if member.groups.filter(name='general_gym_manager').exists():
-            initial_data['manager'] = True
-
         form = GymUserPermissionForm(
-            initial={'role': initial_data}, available_roles=form_group_permission
+            initial={'role': get_gym_roles(member)}, available_roles=form_group_permission
         )
 
     # Set form action to absolute path
@@ -454,15 +430,7 @@ class GymAddUserView(
         if user.email:
             EmailAddress.objects.add_email(self.request, user, user.email, confirm=True)
 
-        # Set appropriate permission groups
-        if 'user' in form.cleaned_data['role']:
-            user.groups.add(Group.objects.get(name='gym_member'))
-        if 'trainer' in form.cleaned_data['role']:
-            user.groups.add(Group.objects.get(name='gym_trainer'))
-        if 'admin' in form.cleaned_data['role']:
-            user.groups.add(Group.objects.get(name='gym_manager'))
-        if 'manager' in form.cleaned_data['role']:
-            user.groups.add(Group.objects.get(name='general_gym_manager'))
+        add_gym_roles(user, form.cleaned_data['role'])
 
         self.request.session['gym.user'] = {'user_pk': user.pk, 'password': password}
 
