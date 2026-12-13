@@ -369,7 +369,9 @@ class SlotEntry(models.Model):
 
         return state.value
 
-    def _rounded_max(self, max_value, base_value, field: str):
+    def _rounded_max(
+        self, max_value: Decimal | None, base_value: Decimal | None, field: str
+    ) -> Decimal | None:
         """
         Rounded max value of a range, or None if it isn't above the base value
         """
